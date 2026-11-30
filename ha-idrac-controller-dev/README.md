@@ -240,10 +240,15 @@ action:
 mode: single
 ```
 
-## Does My Server Work?
+## Supported Hardware
 
-* **Supported Generations:** Dell PowerEdge servers with **iDRAC 7** (12G) and **iDRAC 8** (13G) equipped with a storage or PERC RAID controller.
-* **Verified Hardware:** Verified on iDRAC 7 (Dell PowerEdge R720, firmware 2.41, PERC Integrated RAID Controller 1, 8 SAS HDDs).
+| Server | iDRAC generation | Status | Notes |
+|---|---|---|---|
+| Dell PowerEdge R720 (12G) | iDRAC 7 (firmware 2.41) | Verified on real hardware | IPMI fan control, temperatures, PSU status/electrical/redundancy, and SNMP physical disk health (PERC Integrated RAID Controller 1, 8 SAS HDDs) verified on hardware |
+| Dell PowerEdge T430, R630, R730 (13G) | iDRAC 8 | Parsing covered by tests only | 13G sensor layout (`CPU1 Temp`/`CPU2 Temp` on `3.x`, `PSn Status`/`PSn PG Fail` on `10.x`) covered by unit tests; monitor the first start on real hardware |
+| Dell PowerEdge 14G and newer | iDRAC 9 / 10 | Not supported | Dell OEM raw fan commands are refused (`0xc1`/`0xd5`); the add-on detects the refusal and falls back to monitor-only |
+
+If you run the add-on on another Dell PowerEdge model or iDRAC firmware version, please report your results (or any sensor/parsing differences) using the [Bug Report template](https://github.com/Aesgarth/HA-iDRAC/issues/new?template=bug_report.yml).
 
 ## Troubleshooting
 

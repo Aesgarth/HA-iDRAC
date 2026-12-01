@@ -3,3 +3,6 @@ contact_links:
   - name: Troubleshooting Guide
     url: https://github.com/Aesgarth/HA-iDRAC/blob/main/ha-idrac-standard/README.md#troubleshooting
     about: Check the README troubleshooting section for common IPMI, fan control refusal (0xc1/0xd4/0xd5), and SNMP issues before opening an issue.
+  - name: Bug Report Data Collection Guide
+    url: https://github.com/Aesgarth/HA-iDRAC/blob/main/docs/BUG_REPORTS.md
+    about: Step-by-step instructions for collecting debug logs, ipmitool sdr elist output, and SNMP disk walks safely (with secret redaction).

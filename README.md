@@ -140,7 +140,7 @@ If you run the add-on on another Dell PowerEdge model or iDRAC firmware version,
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow (editing Dev first, syncing to Standard with `tools/sync_dev_to_standard.py`, running the `ADDON_DIR` test matrix in a fresh virtualenv, and versioning/changelog rules).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow (editing Dev first, syncing to Standard with `tools/sync_dev_to_standard.py`, running the `ADDON_DIR` test matrix in a fresh virtualenv, and versioning/changelog rules), and [docs/ROADMAP.md](docs/ROADMAP.md) for recent work, planned features, and future ideas.
 
 
 ```sh

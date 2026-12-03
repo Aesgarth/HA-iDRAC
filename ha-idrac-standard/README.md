@@ -119,6 +119,8 @@ On the **Manage Servers** page, you can download your server configurations to `
 * **Fan failure:** `FanMonitor` ignores the first 60 s after a speed change, requires a fault to persist for ~90 s, and clears after 5 healthy polls (with fewer than 3 fans, only stopped/missing fans are flagged). Under the default `Dell Auto` policy, a fault immediately hands fans back to Dell auto and latches for 10 minutes after recovery.
 * **Honest limit — if the Home Assistant host dies:** Nothing running on the host can restore Dell auto if the entire machine loses power or crashes, and **Dell IPMI manual fan mode has no built-in timeout**, so fans stay at their last commanded speed until iDRAC's own thermal protection overrides them. Set **Minimum safe fan speed** high enough to keep your server safe under worst-case load if the host goes down.
 
+See [docs/SAFETY.md](../docs/SAFETY.md) for the full code-verified safety model.
+
 ---
 
 ## Settings Reference

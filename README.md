@@ -110,6 +110,8 @@ an older snapshot of the BETA code and has been removed. If you were using
   the container is killed without running its shutdown handler, the iDRAC
   stays in manual mode at the last speed — enable the Supervisor watchdog
   (done in `config.yaml`) and keep an eye on the server after host crashes.
+  See [docs/SAFETY.md](docs/SAFETY.md) for full details on hand-back, watchdog,
+  fan-fault policies, and host-failure limits.
 - Sensor naming differs between firmware versions. If the log shows
   "No CPU temperature sensor found", see [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md)
   for how to collect debug logs and `ipmitool ... sdr elist` output before opening an issue.

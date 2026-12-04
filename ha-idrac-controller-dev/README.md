@@ -61,6 +61,8 @@ Target Temperature mode learns how much cooling your specific server needs inste
 * **Emergency rule:** If CPU temperature reaches the scaled emergency limit (halfway between setpoint and Critical temperature, or `setpoint + 8 °C` minimum), 2 consecutive hot polls jump fans to `Max Fan Speed`. If CPU temperature comes within 5 °C of Critical, it jumps immediately on the first poll.
 * **Poll interval:** A `10 s` poll interval is recommended for Target Temperature mode; intervals above `30 s` log a warning because slower polling reduces learning accuracy and spike response.
 
+See [docs/CONTROLLER.md](../docs/CONTROLLER.md) for the full technical explanation of the thermal model, RLS learning gates, filters, fan-power compensation, and persisted state.
+
 ---
 
 ## <font color="orange">⚠️ Important Note for Testers ⚠️</font>

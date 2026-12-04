@@ -61,7 +61,7 @@ control and hardware monitoring.
 
 ![Example Home Assistant dashboard for a server, with temperature gauges, status tiles and 24-hour history graphs](images/dashboard.jpg)
 
-See [docs/DASHBOARD.md](docs/DASHBOARD.md) for how to generate this Home Assistant dashboard from your server's entities with [`tools/make_dashboard.py`](tools/make_dashboard.py).
+See [docs/DASHBOARD.md](docs/DASHBOARD.md) for how to generate this Home Assistant dashboard from your server's entities with [`tools/make_dashboard.py`](tools/make_dashboard.py), [docs/CONTROLLER.md](docs/CONTROLLER.md) for how the self-learning Target Temperature controller works, and [docs/SAFETY.md](docs/SAFETY.md) for the safety model.
 
 ### Which one should I use?
 

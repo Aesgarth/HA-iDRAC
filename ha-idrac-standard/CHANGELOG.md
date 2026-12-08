@@ -1,3 +1,8 @@
+## 0.3.2 - 2026-12-08
+
+* Add dashboard generator and server config export/import (without secrets)
+* Omit iDRAC passwords from the watchdog heartbeat file and redact secrets from SNMP/IPMI/MQTT error logs and outputs
+
 ## 0.3.1 - 2026-11-25
 
 * Fix disk monitoring not starting after saving SNMP settings in the UI

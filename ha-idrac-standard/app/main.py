@@ -39,7 +39,6 @@ def update_watchdog_heartbeat(workers=None, now=None):
                 "id": getattr(w, "alias", str(id(w))),
                 "host": w.ipmi.ip,
                 "user": w.ipmi.user,
-                "password": w.ipmi.password,
             }
             for w in active_workers
             if getattr(w, "in_manual_control", False)
@@ -248,7 +247,15 @@ class ServerWorker:
         self._last_mqtt_status = None
 
     def _log(self, level, message):
-        print(f"[{level.upper()}] [{self.alias}] {message}", flush=True)
+        msg = str(message)
+        for secret in (
+            self.config.get("idrac_password"),
+            self.config.get("snmp_community"),
+            self.global_opts.get("mqtt_password"),
+        ):
+            if secret:
+                msg = msg.replace(str(secret), "<redacted>")
+        print(f"[{level.upper()}] [{self.alias}] {msg}", flush=True)
 
     def _on_disks_updated(self, disks, summary):
         formatted_disks = []

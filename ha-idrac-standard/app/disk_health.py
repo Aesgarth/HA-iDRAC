@@ -135,6 +135,12 @@ def summarize(disks):
     }
 
 
+def _redact_secret(text, secret):
+    if not text or not secret:
+        return text
+    return str(text).replace(secret, "<redacted>")
+
+
 def walk_physical_disks(host, community, port=161, timeout=3, retries=1):
     command = ["snmpwalk", "-v2c", "-c", community, "-On", "-t", str(timeout), "-r", str(retries),
                f"{host}:{port}", TABLE_OID]
@@ -145,8 +151,11 @@ def walk_physical_disks(host, community, port=161, timeout=3, retries=1):
         raise DiskPollError("snmpwalk is not installed in this container")
     except subprocess.TimeoutExpired:
         raise DiskPollError("snmpwalk timed out")
+    except Exception as exc:
+        raise DiskPollError(_redact_secret(str(exc), community))
     if result.returncode != 0:
-        message = (result.stderr or result.stdout).strip().splitlines()
+        raw_err = _redact_secret((result.stderr or result.stdout).strip(), community)
+        message = raw_err.splitlines()
         raise DiskPollError(message[0] if message else f"snmpwalk exited with {result.returncode}")
     disks = parse_walk(result.stdout)
     if not disks:
@@ -289,9 +298,10 @@ class DiskHealthPoller:
 
     def _handle_failure(self, err):
         self.consecutive_failures += 1
-        self.last_error = str(err).splitlines()[0][:200]
+        safe_err = _redact_secret(str(err), self.community)
+        self.last_error = safe_err.splitlines()[0][:200] if safe_err else ""
         if not self.warned_failure:
-            self._log("warning", f"Disk health poll failed: {err}")
+            self._log("warning", f"Disk health poll failed: {safe_err}")
             self.warned_failure = True
 
         if self.consecutive_failures >= 3:

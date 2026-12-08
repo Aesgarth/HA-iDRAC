@@ -1,3 +1,7 @@
+## 0.1.0-dev.42 - 2026-12-08
+
+* Omit iDRAC passwords from the watchdog heartbeat file and redact secrets from SNMP/IPMI/MQTT error logs and outputs
+
 ## 0.1.0-dev.41 - 2026-11-26
 
 * Add dashboard generator and how-to; screenshot tidy-up

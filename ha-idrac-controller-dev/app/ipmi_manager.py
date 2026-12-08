@@ -90,10 +90,15 @@ class IPMIManager:
         # exposing the password in the process list via -P.
         return ["-I", "lanplus", "-H", self.ip, "-U", self.user, "-E"]
 
+    def _redact(self, text):
+        if not text or not self.password:
+            return text
+        return str(text).replace(self.password, "<redacted>")
+
     def _log(self, level, message):
         levels = {"trace": -1, "debug": 0, "info": 1, "warning": 2, "error": 3, "fatal": 4}
         if levels.get(self.log_level, levels["info"]) <= levels.get(level.lower(), levels["info"]):
-            print(f"[{level.upper()}] IPMI ({self.ip}): {message}", flush=True)
+            print(f"[{level.upper()}] IPMI ({self.ip}): {self._redact(message)}", flush=True)
 
     def _run_ipmi_command(self, args_list, is_raw_command=True, timeout=15):
         if not self.base_args:
@@ -116,15 +121,15 @@ class IPMIManager:
             )
 
             if result.returncode != 0:
-                self.last_stderr = result.stderr.strip()
+                self.last_stderr = self._redact(result.stderr.strip())
                 self._log("error", f"Command failed: {' '.join(command_to_run)}")
-                self._log("error", f"STDOUT: {result.stdout.strip()}")
+                self._log("error", f"STDOUT: {self._redact(result.stdout.strip())}")
                 self._log("error", f"STDERR: {self.last_stderr}")
                 return None
 
             self.last_stderr = ""
 
-            self._log("debug", f"Command STDOUT: {result.stdout.strip()}")
+            self._log("debug", f"Command STDOUT: {self._redact(result.stdout.strip())}")
             return result.stdout.strip()
 
         except FileNotFoundError:

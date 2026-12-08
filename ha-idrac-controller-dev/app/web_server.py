@@ -532,12 +532,17 @@ def test_snmp(alias):
     if not community:
         return {"success": False, "error": "SNMP community string is not set.", "disks": [], "raw": ""}, 200
 
+    def _redact(text):
+        if not text or not community:
+            return text
+        return str(text).replace(community, "<redacted>")
+
     cmd = ["snmpwalk", "-v2c", "-c", community, "-On", "-t", "3", "-r", "1", f"{host}:{port}", "1.3.6.1.4.1.674.10892.5.5.1.20.130.4.1"]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-        raw_output = (res.stdout or "") + (res.stderr or "")
+        raw_output = _redact((res.stdout or "") + (res.stderr or ""))
         if res.returncode != 0:
-            err_msg = (res.stderr or res.stdout).strip().splitlines()
+            err_msg = _redact((res.stderr or res.stdout).strip()).splitlines()
             reason = err_msg[0] if err_msg else f"snmpwalk exited with {res.returncode}"
             return {"success": False, "error": reason, "disks": [], "raw": raw_output}, 200
 
@@ -559,7 +564,7 @@ def test_snmp(alias):
     except subprocess.TimeoutExpired:
         return {"success": False, "error": "snmpwalk timed out.", "disks": [], "raw": ""}, 200
     except Exception as e:
-        return {"success": False, "error": str(e), "disks": [], "raw": ""}, 200
+        return {"success": False, "error": _redact(str(e)), "disks": [], "raw": ""}, 200
 
 
 @app.route('/servers/export', methods=['GET'])

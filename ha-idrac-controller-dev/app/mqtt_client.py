@@ -32,7 +32,10 @@ class MqttClient:
     def _log(self, level, message):
         levels = {"trace": -1, "debug": 0, "info": 1, "warning": 2, "error": 3, "fatal": 4}
         if levels.get(self.log_level, levels["info"]) <= levels.get(level.lower(), levels["info"]):
-            print(f"[{level.upper()}] MQTT ({self.client_id}): {message}", flush=True)
+            msg = str(message)
+            if self.password:
+                msg = msg.replace(str(self.password), "<redacted>")
+            print(f"[{level.upper()}] MQTT ({self.client_id}): {msg}", flush=True)
 
     def configure_broker(self, host, port, username, password, log_level="info"):
         self.broker_address = host

@@ -1,6 +1,6 @@
 # HA-iDRAC/ha-idrac-controller/Dockerfile
 # Use an official Python slim image based on Debian Bookworm
-FROM python:3.11-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 # Set the default shell for RUN commands to bash for consistency
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

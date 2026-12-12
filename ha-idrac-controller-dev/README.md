@@ -101,7 +101,7 @@ See [docs/CONTROLLER.md](../docs/CONTROLLER.md) for the full technical explanati
 ## Web UI (Ingress Panel)
 
 * **Dashboard:** Shows a live auto-refreshing overview of temperatures, fan RPMs, power draw, PSU statuses, fan health, PID status, and physical disks for every enabled server.
-* **Manage Servers:** Add, edit, or delete servers, switch fan control modes, and test SNMP disk polling without restarting the add-on.
+* **Manage Servers:** Add, edit, or delete servers, switch fan control modes, reset a server's learned PID fan model, and test SNMP disk polling without restarting the add-on.
 
 ### Export and Import Settings
 
@@ -151,6 +151,7 @@ See [docs/SAFETY.md](../docs/SAFETY.md) for the full code-verified safety model.
 | `Deadband (°C)` | PID integral pause band around setpoint | `0.75` | Yes |
 | `Integral Time (Ti, s)` | PID trim integral time constant | `300.0` | Yes |
 | `Ramp Down Rate (% / min)` | Max PID fan ramp-down rate (1–50 %/min) | `4` | Yes |
+| `Reset learned fan model` | Action button on Edit page: clears the server's saved thermal model (`pid_states.json` and in-memory state) without changing settings or restarting the worker, running fans conservatively while the model is learned again | *(button)* | Yes |
 | `Fan Curve Points` | `(temp, speed)` pairs for `curve` mode | `[]` | Yes |
 | `Disk Health Monitoring (SNMP)` | Enable SNMP physical disk polling | `false` | Yes |
 | `SNMP Community String` | SNMPv2c community string (blank on edit keeps existing) | `""` | Yes |

@@ -1313,6 +1313,26 @@ class ServerManager:
             update_watchdog_heartbeat(self.workers)
             return poller_warning
 
+    def reset_learned_model(self, server_id):
+        with self._manager_lock:
+            configs = self._load_configs()
+            worker = self.get_worker(server_id)
+            if not any(s.get("alias") == server_id for s in configs) and worker is None:
+                raise ValueError(f"Server '{server_id}' not found.")
+
+            if worker is not None:
+                with worker._cycle_lock:
+                    worker.pid.reset_model()
+                    worker._log("info", "Reset learned thermal model to defaults.")
+
+            delete_pid_state(server_id)
+
+            with status_lock:
+                status_entry = ALL_SERVERS_STATUS.get(server_id)
+                if isinstance(status_entry, dict) and status_entry.get("pid_status") is not None:
+                    status_entry["pid_status"] = "Learning (0 samples)"
+
+
 
 # --- Main Execution ---
 if __name__ == "__main__":

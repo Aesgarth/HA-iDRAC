@@ -197,6 +197,29 @@ class AdaptiveFanController:
         self.speed = target
         return int(round(self.speed))
 
+    def reset_model(self):
+        """Reset learned model and filter history to defaults without changing settings,
+        starting at a conservative fan speed.
+        """
+        prev_speed = self.speed
+        self.theta = [0.09, 0.02]
+        self.cov = [[1.0, 0.0], [0.0, 1.0]]
+        self.samples = 0
+        self.power_floor = {}
+        self.fan_power_k = 0.0
+        self.trim = 0.0
+        self.hot_polls = 0
+        self.temp_filtered = None
+        self.inlet_filtered = None
+        self.power_filtered = None
+        self.window = []
+        self.trend = []
+        self.last_feedforward = None
+        self.overcooled = False
+        self.last_time = None
+        midpoint = 0.5 * (self.min_speed + self.max_speed)
+        self.speed = min(self.max_speed, max(self.min_speed, prev_speed, midpoint))
+
     def get_state(self):
         return {"theta": list(self.theta), "cov": [list(r) for r in self.cov], "trim": self.trim,
                 "speed": self.speed, "samples": self.samples,

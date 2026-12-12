@@ -513,6 +513,34 @@ def delete_server(alias):
     return redirect('../../servers')
 
 
+@app.route('/servers/reset_model/<alias>', methods=['POST'])
+def reset_learned_model(alias):
+    if server_manager is not None:
+        try:
+            server_manager.reset_learned_model(alias)
+            flash(f"Reset learned fan model for '{alias}'.", "success")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect('../../servers')
+
+    servers = load_servers_config()
+    if not any(s.get('alias') == alias for s in servers):
+        flash(f"Server '{alias}' not found.", "error")
+        return redirect('../../servers')
+
+    try:
+        from .main import delete_pid_state
+        delete_pid_state(alias, filepath=PID_STATE_FILE)
+    except Exception:
+        try:
+            from app.main import delete_pid_state
+            delete_pid_state(alias, filepath=PID_STATE_FILE)
+        except Exception:
+            pass
+    flash(f"Reset learned fan model for '{alias}'.", "success")
+    return redirect('../../servers')
+
+
 @app.route('/servers/test_snmp/<alias>', methods=['POST'])
 def test_snmp(alias):
     servers = load_servers_config()

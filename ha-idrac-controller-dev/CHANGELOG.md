@@ -1,3 +1,7 @@
+## 0.1.0-dev.43 - 2026-12-12
+
+* Add "Reset learned fan model" button on each server's Edit page
+
 ## 0.1.0-dev.42 - 2026-12-08
 
 * Omit iDRAC passwords from the watchdog heartbeat file and redact secrets from SNMP/IPMI/MQTT error logs and outputs

@@ -118,3 +118,83 @@ def test_generated_output_parses_as_yaml(tmp_path, monkeypatch, capsys):
     assert parsed["title"] == "Servers"
     assert len(parsed["views"]) == 1
     assert parsed["views"][0]["path"] == "my-server"
+
+
+def test_defaults_unchanged_for_title_gauges_and_hours(tmp_path, monkeypatch, capsys):
+    ents = _full_entities("my_server")
+    out = _run_cli(tmp_path, monkeypatch, capsys, ents)
+    assert out.splitlines()[0] == "title: Servers"
+    assert "yellow: 60\n              red: 75" in out
+    assert "yellow: 28\n              red: 35" in out
+    assert "yellow: 45\n              red: 55" in out
+    assert 'title: "Temperature, 24 h"' in out
+    assert 'title: "Fan target and power, 24 h"' in out
+    assert out.count("hours_to_show: 24") == 2
+
+
+def test_custom_title_thresholds_and_hours_options(tmp_path, monkeypatch, capsys):
+    ents = _full_entities("my_server")
+    out = _run_cli(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        ents,
+        [
+            "--title",
+            "Homelab: Rack #1",
+            "--cpu-yellow",
+            "52",
+            "--cpu-red",
+            "68",
+            "--inlet-yellow",
+            "25",
+            "--inlet-red",
+            "31",
+            "--exhaust-yellow",
+            "40",
+            "--exhaust-red",
+            "50",
+            "--hours",
+            "48",
+        ],
+    )
+    assert out.splitlines()[0] == 'title: "Homelab: Rack #1"'
+    assert "yellow: 52\n              red: 68" in out
+    assert "yellow: 25\n              red: 31" in out
+    assert "yellow: 40\n              red: 50" in out
+    assert 'title: "Temperature, 48 h"' in out
+    assert 'title: "Fan target and power, 48 h"' in out
+    assert out.count("hours_to_show: 48") == 2
+
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        yaml = None
+    if yaml is not None:
+        parsed = yaml.safe_load(out)
+        assert parsed["title"] == "Homelab: Rack #1"
+
+
+@pytest.mark.parametrize(
+    ("bad_args", "expected_err"),
+    [
+        (["--cpu-yellow", "75", "--cpu-red", "75"], "--cpu-yellow"),
+        (["--cpu-yellow", "80", "--cpu-red", "70"], "--cpu-yellow"),
+        (["--inlet-yellow", "35", "--inlet-red", "35"], "--inlet-yellow"),
+        (["--inlet-yellow", "36", "--inlet-red", "30"], "--inlet-yellow"),
+        (["--exhaust-yellow", "55", "--exhaust-red", "55"], "--exhaust-yellow"),
+        (["--exhaust-yellow", "60", "--exhaust-red", "50"], "--exhaust-yellow"),
+        (["--hours", "0"], "--hours"),
+        (["--hours", "-12"], "--hours"),
+    ],
+)
+def test_invalid_threshold_ordering_or_hours_rejected(
+    tmp_path, monkeypatch, capsys, bad_args, expected_err
+):
+    ents = _full_entities("my_server")
+    with pytest.raises(SystemExit) as exc:
+        _run_cli(tmp_path, monkeypatch, capsys, ents, bad_args)
+    assert exc.value.code != 0
+    err_out = capsys.readouterr().err
+    assert expected_err in err_out
+

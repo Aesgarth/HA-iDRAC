@@ -58,7 +58,9 @@ You can capture the raw walk in either of two ways:
 
 Open an issue using the [Bug Report template](https://github.com/Aesgarth/HA-iDRAC/issues/new?template=bug_report.yml) and include:
 
-1. **Add-on name and version** (e.g., Standard `0.3.1` or Dev `0.1.0-dev.41`).
+> **Shortcut (BETA / Dev add-on):** On the Web UI Dashboard, click **Download diagnostics** (`GET /diagnostics`) to download a ready-to-attach `ha-idrac-diagnostics.json` containing the add-on name and version, per-server model, iDRAC firmware, fan mode, SNMP enabled status, sensor counts (CPUs, fans, PSUs, disks), last successful poll time, and the last 50 log lines with passwords, SNMP community strings, iDRAC IP addresses, and serial numbers automatically omitted or redacted.
+
+1. **Add-on name and version** (e.g., Standard `0.3.2` or Dev `0.1.0-dev.43`).
 2. **Server model, iDRAC generation, and firmware version** (e.g., PowerEdge R720, iDRAC 7, firmware `2.41`).
 3. **Relevant redacted debug log excerpt** showing startup and the issue.
 4. **Redacted `sdr_elist.txt`** (for temperature, fan, power, PSU, or redundancy issues) and/or **redacted `snmp_disks.txt`** (for physical disk monitoring issues).

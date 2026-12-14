@@ -11,7 +11,16 @@ only as a fallback.
 import os
 import re
 import subprocess
+import sys
 import time
+
+try:
+    from . import log_buffer as _log_buffer
+except (ImportError, ValueError):
+    try:
+        from app import log_buffer as _log_buffer
+    except (ImportError, ValueError):
+        _log_buffer = sys.modules.get("app.log_buffer")
 
 MIN_FAN_PERCENT = 5
 MAX_FAN_PERCENT = 100
@@ -98,7 +107,11 @@ class IPMIManager:
     def _log(self, level, message):
         levels = {"trace": -1, "debug": 0, "info": 1, "warning": 2, "error": 3, "fatal": 4}
         if levels.get(self.log_level, levels["info"]) <= levels.get(level.lower(), levels["info"]):
-            print(f"[{level.upper()}] IPMI ({self.ip}): {self._redact(message)}", flush=True)
+            line = f"[{level.upper()}] IPMI ({self.ip}): {self._redact(message)}"
+            print(line, flush=True)
+            lb = _log_buffer or sys.modules.get("app.log_buffer")
+            if lb is not None:
+                lb.record_log(line)
 
     def _run_ipmi_command(self, args_list, is_raw_command=True, timeout=15):
         if not self.base_args:

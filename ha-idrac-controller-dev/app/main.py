@@ -17,9 +17,12 @@ from .ipmi_manager import IPMIManager
 from .mqtt_client import MqttClient
 from .adaptive_pid import AdaptiveFanController
 from .disk_health import DiskHealthPoller, walk_physical_disks
+from . import log_buffer
 from . import web_server
 from . import watchdog
 from .webserver import WebServer
+
+log_buffer.install_logging_handler()
 
 # --- Global Variables ---
 running = True
@@ -255,7 +258,9 @@ class ServerWorker:
         ):
             if secret:
                 msg = msg.replace(str(secret), "<redacted>")
-        print(f"[{level.upper()}] [{self.alias}] {msg}", flush=True)
+        line = f"[{level.upper()}] [{self.alias}] {msg}"
+        print(line, flush=True)
+        log_buffer.record_log(line)
 
     def _on_disks_updated(self, disks, summary):
         formatted_disks = []
@@ -605,7 +610,10 @@ class ServerWorker:
             ALL_SERVERS_STATUS[self.alias] = {
                 "alias": self.alias,
                 "ip": self.config['idrac_ip'],
+                "model": self.server_info.get("model"),
+                "firmware": self.server_info.get("firmware"),
                 "last_updated": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+                "last_successful_poll": self._last_successful_poll_iso,
                 "hottest_cpu_temp_c": hottest_cpu,
                 "inlet_temp_c": temps.get('inlet_temp'),
                 "exhaust_temp_c": temps.get('exhaust_temp'),

@@ -1,3 +1,7 @@
+## 0.1.0-dev.44 - 2026-12-10
+
+* PID: model self-check and re-anchoring, slope floor, overcooled hysteresis (fixes fan sawtooth)
+
 ## 0.1.0-dev.43 - 2026-12-12
 
 * Add "Reset learned fan model" button on each server's Edit page

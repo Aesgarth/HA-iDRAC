@@ -713,7 +713,8 @@ class ServerWorker:
                 f"PID update: temp={hottest_cpu}°C, inlet={inlet}°C, power={power}W, "
                 f"feedforward={feed_speed:.1f}%, trim={self.pid.trim:.2f}%, "
                 f"theta={[round(t, 4) for t in self.pid.theta]}, samples={self.pid.samples}, "
-                f"overcooled={self.pid.overcooled}, fan_power={self.pid.fan_power_k:.1f}W",
+                f"overcooled={self.pid.overcooled}, fan_power={self.pid.fan_power_k:.1f}W, "
+                f"residual={self.pid.residual:.1f}C, reanchors={self.pid.reanchors}",
             )
             if speed is not None:
                 target_fan_speed = clamp_speed(

@@ -214,3 +214,86 @@ def test_power_floor_survives_state_roundtrip():
     other.load_state(ctl.get_state())
     other._track_power_floor(190 + 80 * 0.15 ** 3, 15, 10.0)
     assert other.fan_power_k == pytest.approx(ctl.fan_power_k, rel=0.2)
+
+
+_NEED_SELF_CHECK = pytest.mark.skipif(
+    not hasattr(Ctl, "B_MIN"),
+    reason="PID model self-check is Dev-only and not yet synced to this ADDON_DIR",
+)
+
+
+def run_plant(ctl, hours=2.0, poll=10.0, r0=0.075, r1=0.0098, tin=11.0, tau=90.0, base_load=224.0 - 80.0 * 0.6 ** 3, seed=1, burst=None):
+    rnd = random.Random(seed)
+    speed, temp, t = 60.0, 33.0, 0.0
+    speeds = []
+    while t < hours * 3600:
+        u = speed / 100.0
+        load = base_load + (burst(t) if burst else 0.0)
+        power = round((load + 80.0 * u ** 3) / 14.0) * 14.0
+        steady = tin + load * (r0 + r1 * u ** -0.8)
+        temp += (steady - temp) * (1 - math.exp(-poll / tau))
+        speed = float(ctl.update(round(temp + rnd.uniform(-0.5, 0.5)), round(tin), power, now=t))
+        speeds.append(speed)
+        t += poll
+    return speeds
+
+
+def make_stale(setpoint=35.0):
+    ctl = Ctl(setpoint=setpoint, min_speed=15, max_speed=95, ti_seconds=300, slew_down_per_min=4.0, critical_temp=55)
+    ctl.theta = [0.1849, 0.002]
+    ctl.trim = -6.0
+    ctl.samples = 8991
+    return ctl
+
+
+@_NEED_SELF_CHECK
+def test_stale_model_is_reanchored_and_fans_stop_sawtoothing():
+    ctl = make_stale()
+    speeds = run_plant(ctl)
+    assert ctl.reanchors >= 1
+    assert ctl.theta[1] >= ctl.B_MIN
+    jumps = [b - a for a, b in zip(speeds, speeds[1:])]
+    assert sum(1 for j in jumps if j > 5) <= 4
+    last_hour = speeds[len(speeds) // 2:]
+    assert max(last_hour) - min(last_hour) <= 8
+
+
+@_NEED_SELF_CHECK
+def test_healthy_model_never_reanchors():
+    ctl = Ctl(setpoint=35.0, min_speed=15, max_speed=95, ti_seconds=300, slew_down_per_min=4.0, critical_temp=55)
+    ctl.theta = [0.075, 0.0098]
+    run_plant(ctl)
+    assert ctl.reanchors == 0
+
+
+@_NEED_SELF_CHECK
+def test_short_burst_does_not_reanchor_a_healthy_model():
+    ctl = Ctl(setpoint=35.0, min_speed=15, max_speed=95, ti_seconds=300, slew_down_per_min=4.0, critical_temp=55)
+    ctl.theta = [0.075, 0.0098]
+    run_plant(ctl, burst=lambda t: 28.0 if 1800 <= t < 1875 else 0.0)
+    assert ctl.reanchors == 0
+
+
+@_NEED_SELF_CHECK
+def test_overcooled_flag_has_hysteresis():
+    ctl = Ctl(setpoint=35.0)
+    ctl.temp_filtered = 32.0
+    ctl.update(32.0, 20.0, 200.0, now=0.0)
+    assert ctl.overcooled is True
+    ctl.temp_filtered = 33.8
+    ctl.update(33.8, 20.0, 200.0, now=120.0)
+    assert ctl.overcooled is True
+    ctl.temp_filtered = 34.8
+    ctl.update(34.8, 20.0, 200.0, now=240.0)
+    assert ctl.overcooled is False
+
+
+@_NEED_SELF_CHECK
+def test_learned_slope_never_goes_below_floor():
+    ctl = Ctl(setpoint=35.0)
+    ctl.theta = [0.1, 0.004]
+    ctl.window = []
+    for k in range(400):
+        ctl.update(40.0, 10.0, 100.0, now=k * 10.0)
+    assert ctl.theta[1] >= ctl.B_MIN
+

@@ -17,9 +17,12 @@ from .ipmi_manager import IPMIManager
 from .mqtt_client import MqttClient
 from .adaptive_pid import AdaptiveFanController
 from .disk_health import DiskHealthPoller, walk_physical_disks
+from . import log_buffer
 from . import web_server
 from . import watchdog
 from .webserver import WebServer
+
+log_buffer.install_logging_handler()
 
 # --- Global Variables ---
 running = True
@@ -255,7 +258,9 @@ class ServerWorker:
         ):
             if secret:
                 msg = msg.replace(str(secret), "<redacted>")
-        print(f"[{level.upper()}] [{self.alias}] {msg}", flush=True)
+        line = f"[{level.upper()}] [{self.alias}] {msg}"
+        print(line, flush=True)
+        log_buffer.record_log(line)
 
     def _on_disks_updated(self, disks, summary):
         formatted_disks = []
@@ -605,7 +610,10 @@ class ServerWorker:
             ALL_SERVERS_STATUS[self.alias] = {
                 "alias": self.alias,
                 "ip": self.config['idrac_ip'],
+                "model": self.server_info.get("model"),
+                "firmware": self.server_info.get("firmware"),
                 "last_updated": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
+                "last_successful_poll": self._last_successful_poll_iso,
                 "hottest_cpu_temp_c": hottest_cpu,
                 "inlet_temp_c": temps.get('inlet_temp'),
                 "exhaust_temp_c": temps.get('exhaust_temp'),
@@ -705,7 +713,8 @@ class ServerWorker:
                 f"PID update: temp={hottest_cpu}°C, inlet={inlet}°C, power={power}W, "
                 f"feedforward={feed_speed:.1f}%, trim={self.pid.trim:.2f}%, "
                 f"theta={[round(t, 4) for t in self.pid.theta]}, samples={self.pid.samples}, "
-                f"overcooled={self.pid.overcooled}, fan_power={self.pid.fan_power_k:.1f}W",
+                f"overcooled={self.pid.overcooled}, fan_power={self.pid.fan_power_k:.1f}W, "
+                f"residual={self.pid.residual:.1f}C, reanchors={self.pid.reanchors}",
             )
             if speed is not None:
                 target_fan_speed = clamp_speed(
@@ -1312,6 +1321,26 @@ class ServerManager:
 
             update_watchdog_heartbeat(self.workers)
             return poller_warning
+
+    def reset_learned_model(self, server_id):
+        with self._manager_lock:
+            configs = self._load_configs()
+            worker = self.get_worker(server_id)
+            if not any(s.get("alias") == server_id for s in configs) and worker is None:
+                raise ValueError(f"Server '{server_id}' not found.")
+
+            if worker is not None:
+                with worker._cycle_lock:
+                    worker.pid.reset_model()
+                    worker._log("info", "Reset learned thermal model to defaults.")
+
+            delete_pid_state(server_id)
+
+            with status_lock:
+                status_entry = ALL_SERVERS_STATUS.get(server_id)
+                if isinstance(status_entry, dict) and status_entry.get("pid_status") is not None:
+                    status_entry["pid_status"] = "Learning (0 samples)"
+
 
 
 # --- Main Execution ---

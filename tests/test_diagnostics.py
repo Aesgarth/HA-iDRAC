@@ -212,7 +212,12 @@ def test_diagnostics_returns_counts_caps_at_50_logs_and_strips_all_secrets_ips_a
     data = json.loads(raw_body)
 
     # 1. Structure & counts
-    assert data["addon"]["name"] == "HA iDRAC Controller BETA"
+    expected_name = (
+        "HA iDRAC Controller Standard"
+        if conftest.ADDON_DIR == "ha-idrac-standard"
+        else "HA iDRAC Controller BETA"
+    )
+    assert data["addon"]["name"] == expected_name
     assert len(data["servers"]) == 2
 
     s1_out = next(s for s in data["servers"] if s["alias"] == "r720-prod")

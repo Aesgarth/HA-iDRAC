@@ -21,6 +21,11 @@ class AdaptiveFanController:
     FAST_DOWN_FACTOR = 2.0
     TREND_SECONDS = 90.0
     TREND_RISE = 0.5
+    COOL_EXIT_MARGIN = 0.5
+    MISMATCH_C = 4.0
+    MISMATCH_SECONDS = 600.0
+    B_MIN = 0.004
+    B_PRIOR = 0.01
 
     def __init__(self, setpoint, min_speed=15, max_speed=95, deadband=0.75,
                  ti_seconds=300.0, slew_down_per_min=4.0, emergency_margin=8.0, critical_temp=None):
@@ -46,6 +51,9 @@ class AdaptiveFanController:
         self.trend = []
         self.last_feedforward = None
         self.overcooled = False
+        self.mismatch_since = None
+        self.reanchors = 0
+        self.residual = 0.0
         self.inlet_filtered = None
         self.power_filtered = None
         self.speed = float(min_speed)
@@ -120,7 +128,7 @@ class AdaptiveFanController:
         gain = [px[0] / den, px[1] / den]
         err = y - (self.theta[0] * x[0] + self.theta[1] * x[1])
         self.theta[0] = min(0.5, max(0.0, self.theta[0] + gain[0] * err))
-        self.theta[1] = min(0.3, max(0.002, self.theta[1] + gain[1] * err))
+        self.theta[1] = min(0.3, max(self.B_MIN, self.theta[1] + gain[1] * err))
         for i in range(2):
             for j in range(2):
                 self.cov[i][j] = (self.cov[i][j] - gain[i] * px[j]) / self.forgetting
@@ -129,6 +137,30 @@ class AdaptiveFanController:
             scale = 10.0 / trace
             self.cov = [[c * scale for c in row] for row in self.cov]
         self.samples += 1
+
+    def _check_model(self, temp, inlet, power, now):
+        predicted = inlet + power * self.resistance(self.speed)
+        self.residual = predicted - temp
+        if abs(self.residual) <= self.MISMATCH_C:
+            self.mismatch_since = None
+            return
+        if self.mismatch_since is None:
+            self.mismatch_since = now
+            return
+        if now - self.mismatch_since < self.MISMATCH_SECONDS or power < 20.0:
+            return
+        x2 = (max(self.speed, 5.0) / 100.0) ** -self.GAMMA
+        y = (temp - inlet) / power
+        b = self.theta[1] if self.theta[1] >= 1.5 * self.B_MIN else self.B_PRIOR
+        a = y - b * x2
+        if a < 0.0:
+            a = 0.0
+            b = min(0.3, max(self.B_MIN, y / x2))
+        self.theta = [min(0.5, a), b]
+        self.cov = [[0.5, 0.0], [0.0, 0.5]]
+        self.window = []
+        self.mismatch_since = None
+        self.reanchors += 1
 
     def _feedforward(self, inlet, power):
         target_r = (self.setpoint - inlet) / max(power, 20.0)
@@ -160,6 +192,7 @@ class AdaptiveFanController:
         temp = self.temp_filtered
 
         self._learn(temp, inlet, power, self.speed, now)
+        self._check_model(temp, inlet, power, now)
 
         limit = self.emergency_limit()
         hard_limit = (self.critical - 5.0) if self.critical is not None else limit
@@ -173,7 +206,10 @@ class AdaptiveFanController:
         self.trend.append((now, temp))
         self.trend = [p for p in self.trend if now - p[0] <= self.TREND_SECONDS]
         rising = temp - self.trend[0][1] > self.TREND_RISE
-        overcooled = error < -self.COOL_MARGIN and not rising
+        if self.overcooled:
+            overcooled = error < -self.COOL_EXIT_MARGIN and not rising
+        else:
+            overcooled = error < -self.COOL_MARGIN and not rising
         if overcooled:
             feed = min(feed, self.speed)
         self.overcooled = overcooled
@@ -196,6 +232,32 @@ class AdaptiveFanController:
             target = max(target, self.speed - rate * dt)
         self.speed = target
         return int(round(self.speed))
+
+    def reset_model(self):
+        """Reset learned model and filter history to defaults without changing settings,
+        starting at a conservative fan speed.
+        """
+        prev_speed = self.speed
+        self.theta = [0.09, 0.02]
+        self.cov = [[1.0, 0.0], [0.0, 1.0]]
+        self.samples = 0
+        self.power_floor = {}
+        self.fan_power_k = 0.0
+        self.trim = 0.0
+        self.hot_polls = 0
+        self.temp_filtered = None
+        self.inlet_filtered = None
+        self.power_filtered = None
+        self.window = []
+        self.trend = []
+        self.last_feedforward = None
+        self.overcooled = False
+        self.mismatch_since = None
+        self.reanchors = 0
+        self.residual = 0.0
+        self.last_time = None
+        midpoint = 0.5 * (self.min_speed + self.max_speed)
+        self.speed = min(self.max_speed, max(self.min_speed, prev_speed, midpoint))
 
     def get_state(self):
         return {"theta": list(self.theta), "cov": [list(r) for r in self.cov], "trim": self.trim,

@@ -1,3 +1,10 @@
+## 0.4.0 - 2026-12-16
+
+* PID: model self-check and re-anchoring (fixes fan sawtooth), slope floor (`0.004`), and overcooled hysteresis
+* Add "Reset learned fan model" button on each server's Edit page
+* Add "Download diagnostics" button on the Dashboard (`GET /diagnostics`) with secrets, IPs, and serial numbers redacted
+* Dashboard generator options: `--title`, `--hours`, and `--cpu-yellow`/`--cpu-red`, `--inlet-yellow`/`--inlet-red`, `--exhaust-yellow`/`--exhaust-red` gauge threshold flags
+
 ## 0.3.2 - 2026-12-08
 
 * Add dashboard generator and server config export/import (without secrets)

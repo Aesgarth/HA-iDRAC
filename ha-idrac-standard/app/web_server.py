@@ -6,6 +6,7 @@ import os
 import json
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 
@@ -24,6 +25,27 @@ except (ImportError, ValueError):
             _spec.loader.exec_module(disk_health)
         else:
             disk_health = None
+
+log_buffer = sys.modules.get("app.log_buffer")
+if log_buffer is None:
+    try:
+        from . import log_buffer
+    except (ImportError, ValueError):
+        try:
+            from app import log_buffer
+        except (ImportError, ValueError):
+            import importlib.util
+            from pathlib import Path
+            _lb_path = Path(__file__).parent / "log_buffer.py"
+            if _lb_path.exists():
+                _lb_spec = importlib.util.spec_from_file_location("app.log_buffer", _lb_path)
+                log_buffer = importlib.util.module_from_spec(_lb_spec)
+                sys.modules["app.log_buffer"] = log_buffer
+                _lb_spec.loader.exec_module(log_buffer)
+            else:
+                log_buffer = None
+if log_buffer is not None:
+    log_buffer.install_logging_handler()
 
 app = Flask(__name__)
 app.secret_key = os.urandom(24)
@@ -513,6 +535,34 @@ def delete_server(alias):
     return redirect('../../servers')
 
 
+@app.route('/servers/reset_model/<alias>', methods=['POST'])
+def reset_learned_model(alias):
+    if server_manager is not None:
+        try:
+            server_manager.reset_learned_model(alias)
+            flash(f"Reset learned fan model for '{alias}'.", "success")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect('../../servers')
+
+    servers = load_servers_config()
+    if not any(s.get('alias') == alias for s in servers):
+        flash(f"Server '{alias}' not found.", "error")
+        return redirect('../../servers')
+
+    try:
+        from .main import delete_pid_state
+        delete_pid_state(alias, filepath=PID_STATE_FILE)
+    except Exception:
+        try:
+            from app.main import delete_pid_state
+            delete_pid_state(alias, filepath=PID_STATE_FILE)
+        except Exception:
+            pass
+    flash(f"Reset learned fan model for '{alias}'.", "success")
+    return redirect('../../servers')
+
+
 @app.route('/servers/test_snmp/<alias>', methods=['POST'])
 def test_snmp(alias):
     servers = load_servers_config()
@@ -565,6 +615,199 @@ def test_snmp(alias):
         return {"success": False, "error": "snmpwalk timed out.", "disks": [], "raw": ""}, 200
     except Exception as e:
         return {"success": False, "error": _redact(str(e)), "disks": [], "raw": ""}, 200
+
+
+_IPV4_RE = re.compile(
+    r"(?<!firmware version: )(?<!\d\.)\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b(?!\.\d)"
+)
+_IPV6_RE = re.compile(
+    r"\[(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\]|\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b|\b(?:[0-9a-fA-F]{1,4}:)+:(?:[0-9a-fA-F]{1,4}:)*[0-9a-fA-F]{1,4}\b"
+)
+_SERIAL_LOG_RE = re.compile(
+    r"(?i)\b(Product\s+Serial|Serial\s+Number|Service\s+Tag|serial)\s*([:=])\s*(['\"]?[A-Za-z0-9_-]+['\"]?)"
+)
+_CLI_SECRET_FLAG_RE = re.compile(r"((?:^|\s)(?:-P|-c|--password|--community))\s+(\S+)")
+_KV_SECRET_LOG_RE = re.compile(
+    r"(?i)\b(password|passwd|ipmi_password|mqtt_password|snmp_community|community|secret|token)\s*([:=])\s*(\S+)"
+)
+
+
+def _collect_secret_values_from_obj(obj, out_set):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            k_lower = str(k).lower()
+            if any(sub in k_lower for sub in ("pass", "community", "secret", "token", "serial", "service_tag", "idrac_ip")):
+                if isinstance(v, str) and v.strip():
+                    out_set.add(v.strip())
+            _collect_secret_values_from_obj(v, out_set)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_secret_values_from_obj(item, out_set)
+
+
+def _collect_diagnostics_redaction_tokens(servers):
+    tokens = set()
+    _collect_secret_values_from_obj(servers, tokens)
+    _collect_secret_values_from_obj(global_config, tokens)
+
+    if server_manager is not None:
+        _collect_secret_values_from_obj(getattr(server_manager, "global_opts", {}), tokens)
+        for w in getattr(server_manager, "workers", []):
+            _collect_secret_values_from_obj(getattr(w, "config", {}), tokens)
+            ipmi_obj = getattr(w, "ipmi", None)
+            if ipmi_obj is not None:
+                for attr in ("password", "ip"):
+                    val = getattr(ipmi_obj, attr, None)
+                    if isinstance(val, str) and val.strip():
+                        tokens.add(val.strip())
+            mqtt_obj = getattr(w, "mqtt", None)
+            if mqtt_obj is not None:
+                val = getattr(mqtt_obj, "password", None)
+                if isinstance(val, str) and val.strip():
+                    tokens.add(val.strip())
+            s_info = getattr(w, "server_info", None)
+            if isinstance(s_info, dict):
+                serial_val = s_info.get("serial")
+                if isinstance(serial_val, str) and serial_val.strip():
+                    tokens.add(serial_val.strip())
+            poller = getattr(w, "disk_poller", None)
+            if poller is not None:
+                for attr in ("community", "host"):
+                    val = getattr(poller, attr, None)
+                    if isinstance(val, str) and val.strip():
+                        tokens.add(val.strip())
+                last_disks = getattr(poller, "last_disks", None)
+                if isinstance(last_disks, dict):
+                    for d in last_disks.values():
+                        if isinstance(d, dict):
+                            d_ser = d.get("serial")
+                            if isinstance(d_ser, str) and d_ser.strip():
+                                tokens.add(d_ser.strip())
+
+    return sorted(tokens, key=len, reverse=True)
+
+
+def _redact_diagnostics_text(text, sorted_tokens, redact_ips=True):
+    if text is None:
+        return None
+    out = str(text)
+    for tok in sorted_tokens:
+        out = out.replace(tok, "<redacted>")
+    out = _CLI_SECRET_FLAG_RE.sub(r"\1 <redacted>", out)
+    out = _KV_SECRET_LOG_RE.sub(r"\1\2<redacted>", out)
+    out = _SERIAL_LOG_RE.sub(r"\1\2 <redacted>", out)
+    if redact_ips:
+        out = _IPV6_RE.sub("<redacted-ip>", out)
+        out = _IPV4_RE.sub("<redacted-ip>", out)
+    return out
+
+
+def _get_live_statuses_by_alias():
+    by_alias = {}
+    for item in load_all_servers_status():
+        if isinstance(item, dict) and item.get("alias"):
+            by_alias[item["alias"]] = item
+
+    main_mod = sys.modules.get("app.main")
+    if main_mod is None:
+        try:
+            from . import main as main_mod
+        except Exception:
+            main_mod = None
+    if main_mod is not None:
+        lock = getattr(main_mod, "status_lock", None)
+        all_st = getattr(main_mod, "ALL_SERVERS_STATUS", None)
+        if isinstance(all_st, dict):
+            if lock is not None:
+                with lock:
+                    snap = copy.deepcopy(all_st)
+            else:
+                snap = copy.deepcopy(all_st)
+            for alias, st in snap.items():
+                if isinstance(st, dict):
+                    by_alias[alias] = st
+    return by_alias
+
+
+@app.route('/diagnostics', methods=['GET'])
+def download_diagnostics():
+    servers = load_servers_config()
+    addon_name, addon_version = _get_addon_meta()
+    redaction_tokens = _collect_diagnostics_redaction_tokens(servers)
+    statuses = _get_live_statuses_by_alias()
+
+    servers_diag = []
+    for srv in servers:
+        if not isinstance(srv, dict):
+            continue
+        raw_alias = srv.get("alias") or ""
+        worker = server_manager.get_worker(raw_alias) if server_manager is not None else None
+        st = statuses.get(raw_alias, {})
+
+        w_info = getattr(worker, "server_info", {}) if worker is not None else {}
+        raw_model = w_info.get("model") or st.get("model")
+        raw_firmware = w_info.get("firmware") or st.get("firmware")
+        raw_last_poll = (
+            getattr(worker, "_last_successful_poll_iso", None)
+            if worker is not None and getattr(worker, "_last_successful_poll_iso", None)
+            else st.get("last_successful_poll")
+        )
+
+        cpus_count = len(st.get("cpu_temps_c") or [])
+        fans_list = st.get("actual_fan_rpms")
+        if fans_list is not None:
+            fans_count = len(fans_list)
+        elif worker is not None:
+            fans_count = len(getattr(worker, "_fan_readings", {}) or {})
+        else:
+            fans_count = 0
+
+        psus_count = len(st.get("psu_statuses") or {})
+
+        disks_list = st.get("disks")
+        if disks_list is not None and len(disks_list) > 0:
+            disks_count = len(disks_list)
+        elif worker is not None and getattr(worker, "disk_poller", None) is not None:
+            disks_count = len(getattr(worker.disk_poller, "last_disks", {}) or {})
+        elif disks_list is not None:
+            disks_count = len(disks_list)
+        else:
+            disks_count = len(getattr(worker, "current_disks", []) or []) if worker is not None else 0
+
+        servers_diag.append({
+            "alias": _redact_diagnostics_text(raw_alias, redaction_tokens, redact_ips=True),
+            "model": _redact_diagnostics_text(raw_model, redaction_tokens, redact_ips=True),
+            "idrac_firmware": _redact_diagnostics_text(raw_firmware, redaction_tokens, redact_ips=False),
+            "fan_mode": srv.get("fan_mode") or "simple",
+            "snmp_enabled": bool(srv.get("snmp_enabled", False)),
+            "sensor_counts": {
+                "cpus": cpus_count,
+                "fans": fans_count,
+                "psus": psus_count,
+                "disks": disks_count,
+            },
+            "last_successful_poll": raw_last_poll,
+        })
+
+    raw_logs = log_buffer.get_recent_logs(limit=50) if log_buffer is not None else []
+    redacted_logs = [
+        _redact_diagnostics_text(line, redaction_tokens, redact_ips=True)
+        for line in raw_logs
+    ]
+
+    payload = {
+        "addon": {
+            "name": addon_name,
+            "version": addon_version,
+        },
+        "servers": servers_diag,
+        "logs": redacted_logs,
+    }
+    return Response(
+        json.dumps(payload, indent=2),
+        mimetype="application/json",
+        headers={"Content-Disposition": "attachment; filename=ha-idrac-diagnostics.json"},
+    )
 
 
 @app.route('/servers/export', methods=['GET'])

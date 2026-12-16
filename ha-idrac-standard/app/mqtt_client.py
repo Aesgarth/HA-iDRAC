@@ -2,8 +2,17 @@
 import json
 import os
 import re
+import sys
 
 import paho.mqtt.client as mqtt
+
+try:
+    from . import log_buffer as _log_buffer
+except (ImportError, ValueError):
+    try:
+        from app import log_buffer as _log_buffer
+    except (ImportError, ValueError):
+        _log_buffer = sys.modules.get("app.log_buffer")
 
 
 class MqttClient:
@@ -35,7 +44,11 @@ class MqttClient:
             msg = str(message)
             if self.password:
                 msg = msg.replace(str(self.password), "<redacted>")
-            print(f"[{level.upper()}] MQTT ({self.client_id}): {msg}", flush=True)
+            line = f"[{level.upper()}] MQTT ({self.client_id}): {msg}"
+            print(line, flush=True)
+            lb = _log_buffer or sys.modules.get("app.log_buffer")
+            if lb is not None:
+                lb.record_log(line)
 
     def configure_broker(self, host, port, username, password, log_level="info"):
         self.broker_address = host

@@ -13,7 +13,7 @@
         <p><a href="../../servers">&laquo; Back to Server List</a></p>
 
         <div class="container">
-            <form action="../update/{{ server.alias }}" method="POST">
+            <form action="../update/{{ server.alias | urlencode }}" method="POST">
 
                 <div class="form-grid">
                     <div class="form-group"><label for="idrac_ip">iDRAC IP Address</label><input type="text"
@@ -92,7 +92,8 @@
                     </select>
                 </div>
 
-                <div id="simple-mode" class="fan-mode-section">
+                <div id="simple-mode" class="fan-mode-section"
+                    style="display: {{ 'block' if server.fan_mode == 'simple' else 'none' }};">
                     <h3>Simple Thresholds</h3>
                     <div class="form-grid">
                         <div class="form-group"><label>Base Fan Speed (%)</label><input type="number"
@@ -110,7 +111,8 @@
                     </div>
                 </div>
 
-                <div id="target-mode" class="fan-mode-section">
+                <div id="target-mode" class="fan-mode-section"
+                    style="display: {{ 'block' if server.fan_mode == 'target' else 'none' }};">
                     <h3>Target Temperature (Adaptive)</h3>
                     <div class="form-grid">
                         <div class="form-group">
@@ -162,9 +164,16 @@
                             </div>
                         </div>
                     </details>
+                    <div style="margin-top: 1em;">
+                        <button type="submit" id="btn-reset-model" form="reset-model-form" formnovalidate
+                            class="destructive">Reset learned fan model</button>
+                        <small style="display: block; margin-top: 0.4em;">Clears this server's saved thermal model and
+                            restarts fan control conservatively without changing your settings.</small>
+                    </div>
                 </div>
 
-                <div id="curve-mode" class="fan-mode-section">
+                <div id="curve-mode" class="fan-mode-section"
+                    style="display: {{ 'block' if server.fan_mode == 'curve' else 'none' }};">
                     <h3>Multi-Point Fan Curve</h3>
                     <div id="fan-curve-points">
                         {% for point in server.fan_curve %}
@@ -225,10 +234,21 @@
                 <hr>
                 <div class="form-actions"><button type="submit">Save Changes</button></div>
             </form>
+            <form id="reset-model-form" action="../reset_model/{{ server.alias | urlencode }}" method="POST"
+                onsubmit="return confirm('This makes the fans conservative for a few hours while the model is learned again.');"></form>
         </div>
     </div>
 
     <script>
+        function escapeHtml(val) {
+            return String(val === null || val === undefined ? '' : val)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         function updateFanMode() {
             const mode = document.getElementById('fan_mode').value;
             document.getElementById('simple-mode').style.display = (mode === 'simple') ? 'block' : 'none';
@@ -236,7 +256,7 @@
             document.getElementById('curve-mode').style.display = (mode === 'curve') ? 'block' : 'none';
         }
 
-        let pointCounter = parseInt('{{ server.fan_curve|length }}', 10);
+        let pointCounter = {{ (server.fan_curve | length) | tojson }};
 
         function addPoint() {
             const container = document.getElementById('fan-curve-points');
@@ -269,7 +289,7 @@
                     snmp_community: document.getElementById('snmp_community').value,
                     snmp_port: document.getElementById('snmp_port').value
                 };
-                const resp = await fetch('../test_snmp/{{ server.alias }}', {
+                const resp = await fetch('../test_snmp/' + encodeURIComponent({{ server.alias | tojson }}), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
@@ -278,7 +298,7 @@
 
                 let html = '';
                 if (data.success && data.disks && data.disks.length > 0) {
-                    html += `<h3 style="margin-top:0; color:#4caf50;">SNMP Test Succeeded (${data.disks.length} disks found)</h3>`;
+                    html += `<h3 style="margin-top:0; color:#4caf50;">SNMP Test Succeeded (${escapeHtml(data.disks.length)} disks found)</h3>`;
                     html += `<table style="width:100%; border-collapse:collapse; margin-bottom:1em;">
                         <thead>
                             <tr style="text-align:left; border-bottom:1px solid var(--divider-color);">
@@ -293,17 +313,17 @@
                     data.disks.forEach(d => {
                         const color = d.health === 'ok' ? '#4caf50' : '#f44336';
                         html += `<tr style="border-bottom:1px solid var(--divider-color);">
-                            <td style="padding:6px;">${d.bay !== undefined ? d.bay : d.index - 1}</td>
-                            <td style="padding:6px;">${d.model || 'Unknown'}</td>
-                            <td style="padding:6px;">${d.size_gb ? d.size_gb + ' GB' : 'N/A'}</td>
-                            <td style="padding:6px;">${d.media_type || 'Unknown'}</td>
-                            <td style="padding:6px;"><strong style="color:${color};">${d.health_label || d.health}</strong></td>
+                            <td style="padding:6px;">${escapeHtml(d.bay !== undefined ? d.bay : d.index - 1)}</td>
+                            <td style="padding:6px;">${escapeHtml(d.model || 'Unknown')}</td>
+                            <td style="padding:6px;">${escapeHtml(d.size_gb ? d.size_gb + ' GB' : 'N/A')}</td>
+                            <td style="padding:6px;">${escapeHtml(d.media_type || 'Unknown')}</td>
+                            <td style="padding:6px;"><strong style="color:${color};">${escapeHtml(d.health_label || d.health)}</strong></td>
                         </tr>`;
                     });
                     html += `</tbody></table>`;
                 } else {
                     const err = data.error || 'Unknown error occurred.';
-                    html += `<div style="color:var(--error-color, #f44336); margin-bottom:1em;"><strong>SNMP Test Failed:</strong> ${err}</div>`;
+                    html += `<div style="color:var(--error-color, #f44336); margin-bottom:1em;"><strong>SNMP Test Failed:</strong> ${escapeHtml(err)}</div>`;
                 }
 
                 if (data.raw) {
@@ -312,12 +332,12 @@
                         <div style="font-size:0.85em; color:var(--secondary-text-color); margin-bottom:0.5em;">
                             Hint: Raw output contains disk serial numbers. You may redact them before posting to GitHub. Community string is never included.
                         </div>
-                        <textarea id="raw-snmp-textarea" readonly rows="8" style="width:100%; box-sizing:border-box; font-family:monospace; font-size:0.85em; background:var(--input-background-color, #1a1a1a); color:var(--primary-text-color, #fff); border:1px solid var(--divider-color); border-radius:6px; padding:8px;">${data.raw}</textarea>
+                        <textarea id="raw-snmp-textarea" readonly rows="8" style="width:100%; box-sizing:border-box; font-family:monospace; font-size:0.85em; background:var(--input-background-color, #1a1a1a); color:var(--primary-text-color, #fff); border:1px solid var(--divider-color); border-radius:6px; padding:8px;">${escapeHtml(data.raw)}</textarea>
                     </div>`;
                 }
                 resultDiv.innerHTML = html;
             } catch (e) {
-                resultDiv.innerHTML = `<div style="color:var(--error-color, #f44336);"><strong>Request Error:</strong> ${e.message}</div>`;
+                resultDiv.innerHTML = `<div style="color:var(--error-color, #f44336);"><strong>Request Error:</strong> ${escapeHtml(e.message)}</div>`;
             } finally {
                 btn.disabled = false;
             }
@@ -337,7 +357,7 @@
         }
 
         // Run on page load to set the initial correct view
-        document.addEventListener('DOMContentLoaded', updanMode);
+        document.addEventListener('DOMContentLoaded', updateFanMode);
     </script>
 
     <style>

@@ -11,7 +11,12 @@
 <body>
     <div class="main-container">
         <h1>HA iDRAC Controller Dashboard</h1>
-        <p><a href="servers">Manage Servers</a></p>
+        <div class="dashboard-toolbar">
+            <a href="servers">Manage Servers</a>
+            <form action="diagnostics" method="GET" style="display: inline; margin: 0;">
+                <button type="submit" id="btn-download-diagnostics">Download diagnostics</button>
+            </form>
+        </div>
         {% if servers %}
         {% for server in servers %}
         <div class="container server-card">
@@ -101,6 +106,15 @@
         .main-container {
             max-width: 1200px;
             margin: 20px auto;
+        }
+
+        .dashboard-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 1em;
         }
 
         .server-card {

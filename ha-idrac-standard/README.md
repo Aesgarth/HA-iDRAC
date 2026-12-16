@@ -45,7 +45,8 @@
 
 Target Temperature mode learns how much cooling your specific server needs instead of relying on fixed manual guesses:
 
-* **Learning & persistence:** The controller collects steady-load samples over a 150 s window (when CPU temperature, fan speed, inlet temperature, and power are all steady and power is at least 20 W) to fit the server's cooling curve (`theta`) and fan power draw (`power_floor`). In the first hours before enough samples are gathered, it starts conservatively and may run fans higher than needed. Learned state is saved to `/data/pid_states.json` and survives restarts and live settings edits.
+* **Learning & persistence:** The controller collects steady-load samples over a 150 s window (when CPU temperature, fan speed, inlet temperature, and power are all steady and power is at least 20 W) to fit the server's cooling curve (`theta`, with slope floor `0.004`) and fan power draw (`power_floor`). In the first hours before enough samples are gathered, it starts conservatively and may run fans higher than needed. Learned state is saved to `/data/pid_states.json` and survives restarts and live settings edits.
+* **Automatic model self-check:** Every poll compares the model's predicted CPU temperature against the measured temperature. If they disagree by more than `4 °C` continuously for `10 minutes` (with load power `>= 20 W`), the controller automatically re-anchors the curve through the current operating point with a sensible cooling slope and fresh covariance so a drifted or stale model heals itself without needing a manual reset, while brief load bursts never trigger it.
 * **Fan power compensation:** Because total system power includes the fans themselves (which rises steeply with speed), the controller learns each speed band's baseline power floor and subtracts estimated fan power from total power so spinning up the fans does not look like increased CPU load.
 * **Key parameters:**
   * **Setpoint (`Target Temperature`):** Desired CPU temperature (°C).
@@ -100,8 +101,8 @@ Servers and learned PID state are stored inside each add-on's own `/data` volume
 
 ## Web UI (Ingress Panel)
 
-* **Dashboard:** Shows a live auto-refreshing overview of temperatures, fan RPMs, power draw, PSU statuses, fan health, PID status, and physical disks for every enabled server.
-* **Manage Servers:** Add, edit, or delete servers, switch fan control modes, and test SNMP disk polling without restarting the add-on.
+* **Dashboard:** Shows a live auto-refreshing overview of temperatures, fan RPMs, power draw, PSU statuses, fan health, PID status, and physical disks for every enabled server, plus a **Download diagnostics** button (`GET /diagnostics`) that downloads a JSON snapshot (add-on version, server models/firmware, fan modes, sensor counts, last successful poll time, and the last 50 log lines with passwords, SNMP community strings, iDRAC IPs, and serial numbers redacted).
+* **Manage Servers:** Add, edit, or delete servers, switch fan control modes, reset a server's learned PID fan model, and test SNMP disk polling without restarting the add-on.
 
 ### Export and Import Settings
 
@@ -151,6 +152,7 @@ See [docs/SAFETY.md](../docs/SAFETY.md) for the full code-verified safety model.
 | `Deadband (°C)` | PID integral pause band around setpoint | `0.75` | Yes |
 | `Integral Time (Ti, s)` | PID trim integral time constant | `300.0` | Yes |
 | `Ramp Down Rate (% / min)` | Max PID fan ramp-down rate (1–50 %/min) | `4` | Yes |
+| `Reset learned fan model` | Action button on Edit page: clears the server's saved thermal model (`pid_states.json` and in-memory state) without changing settings or restarting the worker, running fans conservatively while the model is learned again | *(button)* | Yes |
 | `Fan Curve Points` | `(temp, speed)` pairs for `curve` mode | `[]` | Yes |
 | `Disk Health Monitoring (SNMP)` | Enable SNMP physical disk polling | `false` | Yes |
 | `SNMP Community String` | SNMPv2c community string (blank on edit keeps existing) | `""` | Yes |
@@ -259,5 +261,5 @@ If you run the add-on on another Dell PowerEdge model or iDRAC firmware version,
 * **Fan control refused (`0xc1` / `0xd4` / `0xd5`):** Either the server is iDRAC 9/10 (which rejects the 12G/13G Dell OEM raw fan commands with `0xc1`/`0xd5`) or the IPMI account privilege is below **Administrator** (`0xd4`). The add-on remembers the refusal and continues monitoring temperatures/fans without sending fan commands.
 * **SNMP not responding:** Verify that your server has an iDRAC Express or Enterprise licence, that **SNMP Agent** is enabled in iDRAC network services, that UDP port `161` is reachable from Home Assistant, and that the community string matches. Use **Test disk SNMP** on the Edit Server page to check raw output.
 * **Sensors show `Unknown` right after start:** MQTT discovery runs on the first poll cycle (and disk discovery on the first SNMP walk). Wait one poll interval, or check the add-on log if MQTT connection failed.
-* **Log levels & PID debug fields:** Set `log_level` to `debug` in the HA Configuration tab (then restart) to log each PID cycle: `samples` is the count of learned steady-state windows, `theta=[a, b]` are the fitted thermal-resistance parameters, and `feedforward` is the model's baseline fan speed (%) before integral `trim` and proportional correction.
+* **Log levels & PID debug fields:** Set `log_level` to `debug` in the HA Configuration tab (then restart) to log each PID cycle: `samples` is the count of learned steady-state windows, `theta=[a, b]` are the fitted thermal-resistance parameters, `feedforward` is the model's baseline fan speed (%) before integral `trim` and proportional correction, `overcooled` indicates when the hysteresis guard (`2.0 °C` below setpoint to enter, `0.5 °C` below setpoint or rising temperature to exit) is capping feedforward and doubling ramp-down, `fan_power` is the learned fan electrical draw coefficient (W at 100% speed), `residual` is predicted minus measured CPU temperature (`°C`), and `reanchors` counts how many times the 10-minute model self-check has automatically re-anchored a drifted model.
 * **Filing a bug report:** See [docs/BUG_REPORTS.md](../docs/BUG_REPORTS.md) for how to collect debug logs, `ipmitool ... sdr elist`, and SNMP disk walk output safely before opening an issue.

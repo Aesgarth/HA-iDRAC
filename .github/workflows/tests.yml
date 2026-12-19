@@ -13,7 +13,7 @@ jobs:
           - ha-idrac-controller-dev
           - ha-idrac-standard
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
